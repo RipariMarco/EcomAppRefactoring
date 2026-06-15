@@ -7,11 +7,11 @@ from .gsheet import get_sheet
 from .utils import normalize_bool
 from utils import *
 
-sheet = get_sheet(st.secrets['FOTO_GSHEET_ID'], "LISTA")
-values = sheet.get_all_values()
+def get_foto_sheet():
+    return get_sheet(st.secrets['FOTO_GSHEET_ID'], "LISTA")
 
 def load_df_foto():
-  sheet = get_sheet(st.secrets['FOTO_GSHEET_ID'], "LISTA")
+  sheet = get_foto_sheet()
   values = sheet.get_all_values()
   df = pd.DataFrame(values[1:], columns=values[0])
   
@@ -28,7 +28,8 @@ def load_df_foto():
 
   st.session_state.df_foto = df
 
-load_df_foto()
+# Avoid running on import to prevent errors in background tasks
+# load_df_foto()
 
 def count_da_scattare(type="totale"):
   df = st.session_state.df_foto
@@ -85,7 +86,7 @@ def mostra_riscattare(sku_input):
       nriga = df.index[df["SKU"] == row['SKU']].tolist()[0] + 2
       if riscatta != row['RISCATTARE']:
         val = [["True"]] if riscatta else [["False"]]
-        sheet.update(f"L{nriga}", val)
+        get_foto_sheet().update(f"L{nriga}", val)
         load_df_foto()
         if riscatta:
           df.loc[df["SKU"] == row['SKU'], "RISCATTARE"] = True

@@ -14,17 +14,24 @@ from pydrive2.drive import GoogleDrive
 # ---------------------------
 # 📊 Google Sheets
 # ---------------------------
-credentials = service_account.Credentials.from_service_account_info(
-    st.secrets["GCP_SERVICE_ACCOUNT"],
-    scopes=[
-        "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive"
-    ]
-)
-gsheet_client = gspread.authorize(credentials)
-drive_service = build('drive', 'v3', credentials=credentials)
+
+def get_credentials():
+    return service_account.Credentials.from_service_account_info(
+        st.secrets["GCP_SERVICE_ACCOUNT"],
+        scopes=[
+            "https://www.googleapis.com/auth/spreadsheets",
+            "https://www.googleapis.com/auth/drive"
+        ]
+    )
+
+def get_gsheet_client():
+    return gspread.authorize(get_credentials())
+
+def get_drive_service():
+    return build('drive', 'v3', credentials=get_credentials())
 
 def get_sheet(sheet_id, tab):
+    gsheet_client = get_gsheet_client()
     spreadsheet = gsheet_client.open_by_key(sheet_id)
     worksheets = spreadsheet.worksheets()
     

@@ -127,169 +127,36 @@ def genera_descrizioni():
             t, c, p = calcola_tokens(df_input, st.session_state.col_display_names, selected_langs, selected_tones, desc_lunga_length, desc_breve_length, k_simili, marchio, st.session_state.get("faiss_index"), DEBUG=True)
             st.info(f"Token stimati: ~{t} | Costo stimato: ${c:.6f}")
 
-        if st.button("🚀 Avvia Generazione"):
-            st.session_state["generate"] = True
+        if st.button("🚀 Avvia Generazione in Background"):
+            from utils.db import create_task
+            from utils.github_trigger import trigger_github_action
+
+            # Prepara i dati di input per il task
+            input_data = {
+                "marchio": marchio,
+                "selected_langs": selected_langs,
+                "selected_tones": selected_tones,
+                "desc_lunga_length": desc_lunga_length,
+                "desc_breve_length": desc_breve_length,
+                "k_simili": k_simili,
+                "col_display_names": st.session_state.col_display_names,
+                "col_weights": st.session_state.col_weights,
+                "df_input_json": df_input.to_json(orient="records"), # Passiamo il df come JSON
+                "use_model": use_model
+            }
+
+            # Crea il task su Supabase
+            user_email = st.session_state.user.get("email")
+            task_id = create_task(user_email, "genera_descrizioni", input_data)
+
+            if task_id:
+                # Triggera la GitHub Action
+                if trigger_github_action(task_id, "genera_descrizioni"):
+                    st.success("✅ Generazione avviata in background! Puoi chiudere questa pagina.")
+                    st.info("Visualizza lo stato e scarica i file dalla pagina 'Le mie Operazioni'.")
+                else:
+                    st.error("Errore nell'avvio del task in background, ma il task è stato salvato nel database.")
+            else:
+                 st.error("Errore nella creazione del task su Supabase.")
+
             
-        if st.session_state.get("generate"):
-            logs = []
-            try:
-                with st.spinner("📚 Preparazione Indice FAISS..."):
-                    if marchio == "FM JUNIOR":
-                        tab_storico = f"STORICO_FM_JUNIOR"
-                    elif marchio == "WZ BIMBO":
-                        tab_storico = f"STORICO_WZ_BIMBO"
-                    else:
-                        tab_storico = f"STORICO_{marchio}"
-                        
-                    data_sheet = get_sheet(DESC_SHEET_ID, tab_storico)
-                    df_storico = pd.DataFrame(data_sheet.get_all_records()).tail(500)
-                    index, index_df = build_faiss_index(df_storico, st.session_state.col_weights)
-                    st.session_state["faiss_index"] = (index, index_df)
-
-                # ✅ Verifica righe già generate
-                st.info("🔄 Verifica righe esistenti...")
-                existing_data = {}
-                already_generated = {lang: [] for lang in selected_langs}
-                rows_to_generate = []
-
-                for lang in selected_langs:
-                    try:
-                        tab_df = pd.DataFrame(get_sheet(DESC_SHEET_ID, lang).get_all_records())
-                        tab_df = tab_df[["SKU", "Description", "Description2"]].dropna(subset=["SKU"])
-                        tab_df["SKU"] = tab_df["SKU"].astype(str)
-                        existing_data[lang] = tab_df.set_index("SKU")
-                    except:
-                        existing_data[lang] = pd.DataFrame(columns=["Description", "Description2"])
-
-                prefix_to_output = {lang: {} for lang in selected_langs}
-                unique_sku_prefixes = {}
-
-                for i, row in df_input.iterrows():
-                    sku = str(row.get("SKU", "")).strip()
-                    prefix = sku[:13]
-                    
-                    found_in_sheets = True
-                    for lang in selected_langs:
-                        if lang not in existing_data or sku not in existing_data[lang].index:
-                            found_in_sheets = False
-                            break
-                    
-                    if found_in_sheets:
-                        for lang in selected_langs:
-                            desc = existing_data[lang].loc[sku]
-                            out_row = row.to_dict()
-                            out_row["Description"] = desc["Description"]
-                            out_row["Description2"] = desc["Description2"]
-                            already_generated[lang].append(out_row)
-                    else:
-                        if prefix not in unique_sku_prefixes:
-                            unique_sku_prefixes[prefix] = i
-                            rows_to_generate.append(i)
-
-                df_to_gen = df_input.iloc[rows_to_generate]
-
-                all_prompts = []
-                with st.spinner("✍️ Creazione Prompt..."):
-                    for _, row in df_to_gen.iterrows():
-                        simili = retrieve_similar(row, index_df, index, k=k_simili, col_weights=st.session_state.col_weights) if k_simili > 0 else None
-                        prompt = build_unified_prompt(row, st.session_state.col_display_names, selected_langs, selected_tones, desc_lunga_length, desc_breve_length, simili=simili, marchio=marchio)
-                        all_prompts.append(prompt)
-
-                with st.spinner(f"🚀 Generazione {len(all_prompts)} prodotti..."):
-                    try:
-                        loop = asyncio.get_running_loop()
-                    except RuntimeError:
-                        loop = asyncio.new_event_loop()
-                        asyncio.set_event_loop(loop)
-                    results = loop.run_until_complete(generate_all_prompts(all_prompts, use_model, selected_langs))
-
-                # Parsing risultati
-                all_outputs = already_generated.copy()
-                for i, (idx_in_df, row) in enumerate(df_to_gen.iterrows()):
-                    res = results.get(i, {})
-                    sku = str(row.get("SKU", "")).strip()
-                    prefix = sku[:13]
-                    
-                    if "error" in res:
-                        st.error(f"Errore SKU {sku}: {res['error']}")
-                        continue
-                    
-                    res_data = res.get("result", {})
-                    res_data_norm = {k.lower(): v for k, v in res_data.items()}
-                    
-                    for lang in selected_langs:
-                        lang_data = res_data_norm.get(lang.lower(), {})
-                        out_row = row.to_dict()
-                        out_row["Description"] = lang_data.get("desc_lunga", "")
-                        out_row["Description2"] = lang_data.get("desc_breve", "")
-                        all_outputs[lang].append(out_row)
-                        prefix_to_output[lang][prefix] = out_row
-
-                    logs.append({
-                        "utente": st.session_state.user.get("username", "unknown"),
-                        "sku": sku,
-                        "status": "OK",
-                        "prompt": all_prompts[i],
-                        "output": json.dumps(res_data, ensure_ascii=False),
-                        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        **res.get("usage", {})
-                    })
-
-                # Riempimento righe con lo stesso prefisso
-                for i, row in df_input.iterrows():
-                    sku = str(row.get("SKU", "")).strip()
-                    prefix = sku[:13]
-                    if i not in rows_to_generate and prefix in prefix_to_output[selected_langs[0]]:
-                        for lang in selected_langs:
-                            new_row = row.copy().to_dict()
-                            cached = prefix_to_output[lang][prefix]
-                            new_row["Description"] = cached["Description"]
-                            new_row["Description2"] = cached["Description2"]
-                            all_outputs[lang].append(new_row)
-
-                # Salvataggio e ZIP
-                with st.spinner("📤 Salvataggio e creazione ZIP..."):
-
-                    mem_zip = BytesIO()
-                    with zipfile.ZipFile(mem_zip, "w") as zf:
-                        for lang in selected_langs:
-                            df_out = pd.DataFrame(all_outputs[lang])
-
-                            df_export = pd.DataFrame({
-                                "skucolore": df_out.get("skucolore", ""),
-                                f"Modello ({lang.lower()})": df_out.get("Short_title", ""),
-                                f"Variante ({lang.lower()})": df_out.get("Subtitle", ""),
-                                f"Colore ({lang.lower()})": df_out.get("Subtile2", ""),
-                                f"Descrizione ({lang.lower()})": df_out.get("Description", ""),
-                                f"Descrizione 2 ({lang.lower()})": df_out.get("Description2", "")
-                            })
-                            zf.writestr(f"descrizioni_{lang}.csv", df_export.to_csv(index=False).encode("utf-8"))
-
-                            # Update Google Sheet
-                            try:
-                                sheet_df = pd.DataFrame(get_sheet(DESC_SHEET_ID, lang).get_all_records())
-                                existing_skus = set(sheet_df["SKU"].astype(str).tolist())
-                            except:
-                                existing_skus = set()
-                            df_new = df_out[~df_out["SKU"].astype(str).isin(existing_skus)]
-                            if not df_new.empty:
-                                append_to_sheet(DESC_SHEET_ID, lang, df_new)
-
-                    append_logs(DESC_SHEET_ID, logs)
-                    
-                    mem_zip.seek(0)
-                    now = datetime.now(ZoneInfo("Europe/Rome"))
-                    file_name = f"descrizioni_{now.strftime('%d-%m-%Y_%H-%M-%S')}.zip"
-
-                    # Dropbox
-                    access_token = get_dropbox_access_token()
-                    dbx = dbx_lib.Dropbox(access_token)
-                    upload_to_dropbox(dbx, "/CATALOGO/DESCRIZIONI", file_name, mem_zip.getvalue())
-
-                st.success("✅ Generazione completata!")
-                st.download_button("📥 Scarica ZIP", mem_zip, file_name=file_name)
-                st.session_state["generate"] = False
-
-            except Exception as e:
-                st.error(f"Errore fatale: {e}")
-                st.text(traceback.format_exc())

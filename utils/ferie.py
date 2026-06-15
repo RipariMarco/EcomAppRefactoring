@@ -7,23 +7,24 @@ from utils import *
 
 load_functions_from("functions", globals())
 
-ferie_sheet_id = st.secrets["FERIE_GSHEET_ID"]
+def get_ferie_sheet_id():
+    return st.secrets["FERIE_GSHEET_ID"]
 
 def dettaglio_dipendente(nome):
-  sheet = get_sheet(ferie_sheet_id, "DIPENDENTI")
+  sheet = get_sheet(get_ferie_sheet_id(), "DIPENDENTI")
   lista = pd.DataFrame(sheet.get_all_records())
   dettaglio = lista[lista['NOME'] == nome]
   dettaglio['TOTALE'] = pd.to_numeric(dettaglio['TOTALE'], errors='coerce')
   return dettaglio
   
 def get_dipendenti():
-  sheet = get_sheet(ferie_sheet_id, "DIPENDENTI")
+  sheet = get_sheet(get_ferie_sheet_id(), "DIPENDENTI")
   dipendenti = pd.DataFrame(sheet.get_all_records())
   dipendenti = dipendenti.sort_values(by='NOME', ascending=True)
   return dipendenti
 
 def update_dipendente_budget(nome, nuovo_budget):
-    sheet = get_sheet(ferie_sheet_id, "DIPENDENTI")
+    sheet = get_sheet(get_ferie_sheet_id(), "DIPENDENTI")
     data = sheet.get_all_records()
     df = pd.DataFrame(data)
 
@@ -63,7 +64,7 @@ def add_ferie(riga):
     inizio_nuovo = datetime.strptime(riga[1], '%d-%m-%Y').date() if isinstance(riga[1], str) else riga[1]
     fine_nuovo = datetime.strptime(riga[2], '%d-%m-%Y').date() if isinstance(riga[2], str) else riga[2]
     
-    sheet = get_sheet(ferie_sheet_id, "FERIE")
+    sheet = get_sheet(get_ferie_sheet_id(), "FERIE")
     
     try:
         esistenti = sheet.get_all_records()
@@ -116,7 +117,7 @@ def sync_ferie_changes(nome_dipendente, edited_df):
     Sincronizza le modifiche dello storico ferie con Google Sheets.
     Ricalcola i giorni lavorativi per ogni riga modificata.
     """
-    sheet = get_sheet(ferie_sheet_id, "FERIE")
+    sheet = get_sheet(get_ferie_sheet_id(), "FERIE")
     try:
         # 1. Recupera tutti i dati attuali
         all_data = pd.DataFrame(sheet.get_all_records())
@@ -154,7 +155,7 @@ def check_overlaps(inizio_nuovo, fine_nuovo, escludi_nome=None):
     Controlla se ci sono altre persone in ferie nelle date selezionate.
     Ritorna una lista di nomi che si sovrappongono.
     """
-    sheet = get_sheet(ferie_sheet_id, "FERIE")
+    sheet = get_sheet(get_ferie_sheet_id(), "FERIE")
     try:
         data = sheet.get_all_records()
         df = pd.DataFrame(data)
