@@ -7,6 +7,8 @@ from utils import *
 
 load_functions_from("functions", globals())
 
+ferie_sheet_id = st.secrets["FERIE_SHEET_ID"]
+
 def ferie():
     # 1. Recupero l'anagrafica che ha già i calcoli (NOME, TOTALE, FATTE, RESIDUO)
     df_dipendenti = get_dipendenti() 
