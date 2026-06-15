@@ -56,6 +56,7 @@ with st.sidebar:
         st.write(f"Accesso eseguito come: {user["nome"]}")
 
         menu_item_list = [{"name":"Homepage", "icon":"house", "role":["guest","logistica","customer care","admin"]},
+                          {"name":"Le mie Operazioni", "icon":"clock-history", "role":["guest","logistica","customer care","admin"]},
                           {"name":"Catalogo", "icon":"list", "role":["logistica","customer care","admin"]},
                           {"name":"Ordini", "icon":"truck", "role":["logistica","customer care","admin"]},
                           {"name":"Giacenze", "icon":"box", "role":["logistica","customer care","admin"]},
@@ -84,7 +85,8 @@ with st.sidebar:
                              {"main":"Ferie", "name":"Report", "icon":"list", "role":["admin"]},
                              {"main":"Ferie", "name":"Aggiungi ferie", "icon":"plus", "role":["admin"]},
                              {"main":"Ferie", "name":"Gestione dipendenti", "icon":"gear", "role":["admin"]},
-                             {"main":"Admin", "name":"Aggiungi utente", "icon":"plus", "role":["admin"]}
+                             {"main":"Admin", "name":"Aggiungi utente", "icon":"plus", "role":["admin"]},
+                             {"main":"Admin", "name":"Log Sistema", "icon":"shield-lock", "role":["admin"]}
                             ]
         
         menu_items = []
@@ -162,6 +164,9 @@ with st.sidebar:
 if page == "Homepage":
     homepage()
 
+elif page == "Le mie Operazioni":
+    dashboard_operazioni()
+
 elif page == "Catalogo - Aggiungi ordini stagione":
     catalogo_import_ordini()
     
@@ -229,6 +234,9 @@ elif page == "Admin - Aggiungi utente":
         reg_btn = st.form_submit_button("Registra")
         if reg_btn:
             register_user(new_email, new_pass, nome=new_name, cognome=new_surname, username=new_username, role=new_role)
+
+elif page == "Admin - Log Sistema":
+    log_admin_view()
 
 elif page == "Logout":
     logout()
